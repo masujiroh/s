@@ -117,7 +117,32 @@ def main():
                                     duration=("averageSessionDuration", "mean"))
         ga["engagement_rate"] = ga.engaged / ga.sessions.replace(0, 1)
 
+    # Valid inquiries: owner form (/contact/) submissions whose type is not "その他".
+    # Form-sales vendors submit as "その他", so that type is excluded from the KPI.
+    cs = pd.DataFrame(load(data_dir, "ga4_contact_submit.json")) if os.path.exists(
+        os.path.join(data_dir, "ga4_contact_submit.json")) else pd.DataFrame()
+    inquiries = pd.Series(dtype=float)
+    inquiries_month = {}
+    other_month = {}
+    if len(cs):
+        cs["eventCount"] = pd.to_numeric(cs.eventCount, errors="coerce").fillna(0)
+        cs["path"] = cs.landingPage.map(lambda p: norm_path("https://x" + p.split("?")[0]))
+        owner = cs[cs["customEvent:form_kind"] == "owner"]
+        valid = owner[owner["customEvent:inquiry_type"] != "その他"]
+        inquiries = valid.groupby("path").eventCount.sum()
+        inquiries_month = valid.groupby("yearMonth").eventCount.sum().astype(int).to_dict()
+        other_month = owner[owner["customEvent:inquiry_type"] == "その他"].groupby("yearMonth").eventCount.sum().astype(int).to_dict()
+    cta = pd.DataFrame(load(data_dir, "ga4_cta_click.json")) if os.path.exists(
+        os.path.join(data_dir, "ga4_cta_click.json")) else pd.DataFrame()
+    cta_clicks = pd.Series(dtype=float)
+    if len(cta):
+        cta["eventCount"] = pd.to_numeric(cta.eventCount, errors="coerce").fillna(0)
+        cta["path"] = cta["customEvent:from_path"].map(lambda p: norm_path("https://x" + p.split("?")[0]))
+        cta_clicks = cta.groupby("path").eventCount.sum()
+
     df = tips.set_index("path").join(full).join(recent).join(prev).join(ga if len(ga) else None)
+    df["inquiries"] = df.index.map(lambda p: int(inquiries.get(p, 0)))
+    df["cta_clicks"] = df.index.map(lambda p: int(cta_clicks.get(p, 0)))
     df = df.fillna({c: 0 for c in df.columns if df[c].dtype != object})
     df["age_days"] = (end - pd.to_datetime(df.published).dt.date).map(lambda d: d.days)
     df["clicks_per_month"] = df.clicks / (df.age_days.clip(lower=1) / 30.4)
@@ -146,6 +171,7 @@ def main():
             "sessions": int(r.get("sessions", 0) or 0),
             "engagement_rate": round(float(r.get("engagement_rate", 0) or 0), 3),
             "duration": round(float(r.get("duration", 0) or 0)),
+            "inquiries": int(r.inquiries), "cta_clicks": int(r.cta_clicks),
             "bucket": r.bucket, "reason": r.reason,
             "top_queries": [{"query": x.query, "clicks": int(x.clicks), "impressions": int(x.impressions),
                              "position": round(float(x.position), 1)} for x in top.itertuples()],
@@ -183,6 +209,9 @@ def main():
     monthly = gd.groupby("month").agg(clicks=("clicks", "sum"), impressions=("impressions", "sum")).reset_index()
     published = tips.groupby(tips.published.str[:7]).size()
     monthly["articles_published"] = monthly.month.map(published).fillna(0).astype(int)
+    ym = monthly.month.str.replace("-", "")
+    monthly["inquiries"] = ym.map(inquiries_month).fillna(0).astype(int)
+    monthly["inquiries_other"] = ym.map(other_month).fillna(0).astype(int)
 
     # monthly clicks per article (for sparklines)
     pm = pd_[pd_.path.isin(tip_paths)].copy()
@@ -197,6 +226,8 @@ def main():
         "meta": {**meta, "recent_start": recent_start, "prev_start": prev_start, "prev_end": prev_end,
                  "months": months, "article_count": len(df)},
         "summary": summary,
+        "inquiries": {"total": int(sum(inquiries_month.values())), "other": int(sum(other_month.values())),
+                      "from_articles": int(df.inquiries.sum()), "measured_since": "2026-10-29"},
         "monthly": monthly.to_dict(orient="records"),
         "articles": articles,
         "cannibalization": cann[:15],

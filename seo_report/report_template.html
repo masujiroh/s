@@ -249,6 +249,7 @@ document.getElementById("tiles").innerHTML = [
   ["CTR", pct(totC / totI), "記事平均"],
   ["平均掲載順位", wpos.toFixed(1), "表示回数で加重"],
   ["3位以内の記事", A.filter(a => a.position_r <= 3).length, "5位以内は " + A.filter(a => a.position_r <= 5).length + "本"],
+  ["有効問い合わせ", (DATA.inquiries || {}).total ?? "–", `${(DATA.inquiries || {}).measured_since || ""}以降・記事経由 ${(DATA.inquiries || {}).from_articles ?? 0}件`],
 ].map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
 
 // ---- trend charts ----
@@ -371,7 +372,7 @@ document.getElementById("plan").innerHTML = [
 const COLS = [
   ["title", "記事", "s"], ["bucket", "分類", "s"], ["audience", "読者層", "s"], ["published", "公開日", "s"],
   ["impressions_r", "表示(90日)", "n"], ["clicks_r", "クリック(90日)", "n"], ["ctr_r", "CTR", "n"], ["position_r", "順位", "n"],
-  ["clicks_trend", "前90日比", "n"], ["clicks", "累計クリック", "n"], ["sessions", "GA4セッション", "n"], ["engagement_rate", "エンゲージ率", "n"], ["monthly_clicks", "推移", "x"], ["_", "", "x"],
+  ["clicks_trend", "前90日比", "n"], ["clicks", "累計クリック", "n"], ["sessions", "GA4セッション", "n"], ["engagement_rate", "エンゲージ率", "n"], ["inquiries", "有効問い合わせ", "n"], ["cta_clicks", "CTAクリック", "n"], ["monthly_clicks", "推移", "x"], ["_", "", "x"],
 ];
 let sortKey = "impressions_r", sortAsc = false, filterB = new Set(Object.keys(BUCKET)), q = "";
 const ctl = document.getElementById("controls");
@@ -383,7 +384,7 @@ function renderAll() {
   const rows = A.filter(a => filterB.has(a.bucket) && (!q || a.title.toLowerCase().includes(q) || a.path.includes(q)))
     .sort((x, y) => { const vx = x[sortKey], vy = y[sortKey]; const c = typeof vx === "number" ? vx - vy : String(vx).localeCompare(String(vy), "ja"); return sortAsc ? c : -c; });
   tbl.innerHTML = `<thead><tr>${COLS.map(([k, l, t]) => `<th class="${t === "n" ? "num " : ""}${t !== "x" ? "sortable" : ""}${k === sortKey ? " sorted" + (sortAsc ? " asc" : "") : ""}" data-k="${t !== "x" ? k : ""}" tabindex="${t !== "x" ? 0 : -1}">${l}</th>`).join("")}</tr></thead><tbody>` +
-    rows.map(a => `<tr data-p="${a.path}">${titleCell(a)}<td>${pill(a)}</td><td>${audTag(a)}</td><td>${a.published}</td><td class="num">${fmt(a.impressions_r)}</td><td class="num">${fmt(a.clicks_r)}</td><td class="num">${pct(a.ctr_r)}</td><td class="num">${a.position_r ? a.position_r.toFixed(1) : "–"}</td><td class="num">${a.clicks_p ? (a.clicks_trend >= 0 ? "+" : "") + (a.clicks_trend * 100).toFixed(0) + "%" : "–"}</td><td class="num">${fmt(a.clicks)}</td><td class="num">${fmt(a.sessions)}</td><td class="num">${a.sessions ? pct(a.engagement_rate) : "–"}</td><td>${spark(a.monthly_clicks)}</td><td><button class="exp" data-p="${a.path}" aria-expanded="false">検索語</button></td></tr>`).join("") + "</tbody>";
+    rows.map(a => `<tr data-p="${a.path}">${titleCell(a)}<td>${pill(a)}</td><td>${audTag(a)}</td><td>${a.published}</td><td class="num">${fmt(a.impressions_r)}</td><td class="num">${fmt(a.clicks_r)}</td><td class="num">${pct(a.ctr_r)}</td><td class="num">${a.position_r ? a.position_r.toFixed(1) : "–"}</td><td class="num">${a.clicks_p ? (a.clicks_trend >= 0 ? "+" : "") + (a.clicks_trend * 100).toFixed(0) + "%" : "–"}</td><td class="num">${fmt(a.clicks)}</td><td class="num">${fmt(a.sessions)}</td><td class="num">${a.sessions ? pct(a.engagement_rate) : "–"}</td><td class="num">${a.inquiries ?? 0}</td><td class="num">${a.cta_clicks ?? 0}</td><td>${spark(a.monthly_clicks)}</td><td><button class="exp" data-p="${a.path}" aria-expanded="false">検索語</button></td></tr>`).join("") + "</tbody>";
   tbl.querySelector("caption")?.remove();
   const cap = document.createElement("caption"); cap.style.cssText = "caption-side:bottom;text-align:left;font-size:12px;color:var(--fg-3);padding:6px 10px"; cap.textContent = `${rows.length}本を表示。見出しをクリックで並べ替え。`; tbl.appendChild(cap);
 }
@@ -406,6 +407,8 @@ document.getElementById("defs").innerHTML = [
   ["直近90日", `${jp(M.recent_start)}〜${jp(M.end)}。前90日は${jp(M.prev_start)}〜${jp(M.prev_end)}`],
   ["表示・クリック・順位", "Google Search Console（ウェブ検索）。順位は表示回数で加重した平均掲載順位。URLのパラメータ違いは同一記事に合算"],
   ["GA4セッション・エンゲージ率", "GA4のランディングページ別・デフォルトチャネル「Organic Search」のみ。16か月合計"],
+  ["有効問い合わせ", "オーナー向けフォーム（/contact/）の送信のうち、お問い合わせ種別が「その他」以外のもの（GA4の contact_submit、2026年10月29日から計測）。「その他」は営業目的の送信が大半のため除外。記事別の件数は、問い合わせたセッションの入口ページで集計"],
+  ["CTAクリック", "記事内の問い合わせリンクのクリック数（GA4の contact_cta_click、クリックした記事のURLで集計）"],
   ["読者層", "記事の上位30検索語を「入居者らしい語（対応してくれない、退去費用 など）」「オーナーらしい語（管理委託、賃貸経営 など）」で判定し、入居者側が表示の40%以上なら入居者向け。機械的な推定で、個別の記事は検索語を見て判断してほしい"],
   ["増加見込み", "直近90日の表示回数 × 6%（3位相当のCTR）− 現在のクリック数。優先順位付けの目安"],
   ["カニバリゼーション", "16か月の表示回数100回以上の検索語で、2番目の記事が表示の25%以上を取っているもの"],

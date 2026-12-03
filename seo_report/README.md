@@ -20,3 +20,9 @@ python3 -m seo_report.build_report DATA_DIR out.html   # HTMLレポート生成
 - `analyze.py` … 記事の5分類、カニバリゼーション、キーワードギャップの算出
 - `build_report.py` / `report_template.html` … レポート生成
 - `tracking/ga4-contact-tracking.html` … 問い合わせ計測用のサイト設置コード
+
+## 問い合わせの数え方
+- **有効問い合わせ** = オーナー向けフォーム（/contact/）の `contact_submit` のうち、お問い合わせ種別が「その他」以外のもの。
+  「その他」は営業目的の送信（フォーム営業）が大半のため除外する。計測は 2026-10-29 から。
+- 記事別の件数は、問い合わせたセッションの入口ページ（GA4 landingPage）で集計する。
+- 記事内CTAのクリックは `contact_cta_click`（パラメータ from_path）で記事別に集計する。

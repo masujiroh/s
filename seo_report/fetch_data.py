@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import os
 import sys
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -50,7 +51,10 @@ def organic_filter():
 
 def main():
     out_dir = sys.argv[1]
-    end = sys.argv[3] if len(sys.argv) > 3 else (dt.date.today() - dt.timedelta(days=3)).isoformat()
+    # "today" in Japan time: the monthly run fires in the JST morning, which is still the
+    # previous day in UTC and would otherwise drop the last day of the month.
+    today_jst = dt.datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    end = sys.argv[3] if len(sys.argv) > 3 else (today_jst - dt.timedelta(days=3)).isoformat()
     start = sys.argv[2] if len(sys.argv) > 2 else (
         dt.date.fromisoformat(end) - dt.timedelta(days=16 * 30)).isoformat()
     os.makedirs(out_dir, exist_ok=True)
@@ -86,6 +90,15 @@ def main():
     dump("ga4_channel_month.json", g.ga4_run_report(
         start, end, ["sessionDefaultChannelGroup", "yearMonth"],
         ["sessions", "keyEvents"]))
+
+    print("GA4 (contact form events, measured since 2026-10-29)")
+    event = lambda name: {"filter": {"fieldName": "eventName", "stringFilter": {"value": name}}}
+    dump("ga4_contact_submit.json", g.ga4_run_report(
+        start, end, ["yearMonth", "landingPage", "customEvent:inquiry_type", "customEvent:form_kind"],
+        ["eventCount"], dimension_filter=event("contact_submit")))
+    dump("ga4_cta_click.json", g.ga4_run_report(
+        start, end, ["yearMonth", "customEvent:from_path"], ["eventCount"],
+        dimension_filter=event("contact_cta_click")))
 
 
 if __name__ == "__main__":
