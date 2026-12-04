@@ -26,3 +26,9 @@ python3 -m seo_report.build_report DATA_DIR out.html   # HTMLレポート生成
   「その他」は営業目的の送信（フォーム営業）が大半のため除外する。計測は 2026-10-29 から。
 - 記事別の件数は、問い合わせたセッションの入口ページ（GA4 landingPage）で集計する。
 - 記事内CTAのクリックは `contact_cta_click`（パラメータ from_path）で記事別に集計する。
+
+## ライター向けデータ出力
+```bash
+python3 -m seo_report.export_xlsx DATA_DIR out.xlsx   # 記事一覧・記事別クエリ・重複テーマ・ギャップをExcelに
+```
+直近90日の記事×クエリは `gsc_page_query_recent.json` があれば含める（`google_api.gsc_query(start, end, ["page","query"])` で取得）。
